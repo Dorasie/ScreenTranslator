@@ -1,0 +1,45 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyd
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Virtual environment
+.venv/
+venv/
+env/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# IDE
+.vscode/
+.idea/
+
+# Logs and temporary files
+*.log
+temp/
+tmp/
+
+# Cache and databases
+cache/
+*.db
+*.sqlite
+*.sqlite3/
+
+# Model weights and runtime data
+models/
+*.onnx
+*.bin
+*.safetensors
+
+# Test screenshots
+test_screenshot.png
+test_region.png
+
+# Backup documentation folder
+ScreenTranslator_Docs_Updated/
