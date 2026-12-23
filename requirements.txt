@@ -1,0 +1,5 @@
+PySide6-Essentials==6.12.1
+mss==10.2.0
+Pillow==13.0.0
+rapidocr==3.10.1
+onnxruntime==1.32.0
