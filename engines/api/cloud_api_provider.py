@@ -71,6 +71,12 @@ class CloudApiProvider:
     """Synchronous Cloud API provider with bounded transient retries."""
 
     provider_id = "cloud_api"
+    uses_glossary = True
+    uses_context = True
+
+    @property
+    def model_name(self) -> str:
+        return self._model
 
     def __init__(
         self,

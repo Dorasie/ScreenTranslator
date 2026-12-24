@@ -21,6 +21,7 @@ from engines.base_provider import (
     TranslationTimeoutError,
     TranslationUnavailableError,
 )
+from translation.translation_cache import TranslationCache, build_cache_key
 
 __all__ = ["TranslationRouter"]
 
@@ -80,6 +81,32 @@ def _normalize_providers(
     return normalized
 
 
+def _cache_key_for_provider(
+    provider: TranslationProvider,
+    request: TranslationRequest,
+) -> str:
+    model_name = getattr(provider, "model_name", None)
+    if not isinstance(model_name, str) or not model_name.strip():
+        raise TranslationConfigError(
+            f"Provider {provider.provider_id!r} must define model_name "
+            "when caching is enabled"
+        )
+    uses_glossary = getattr(provider, "uses_glossary", True)
+    uses_context = getattr(provider, "uses_context", True)
+    if not isinstance(uses_glossary, bool) or not isinstance(uses_context, bool):
+        raise TranslationConfigError(
+            f"Provider {provider.provider_id!r} must define boolean "
+            "uses_glossary and uses_context flags when caching is enabled"
+        )
+    return build_cache_key(
+        request,
+        provider_id=provider.provider_id,
+        model_name=model_name,
+        include_glossary=uses_glossary,
+        include_context=uses_context,
+    )
+
+
 class TranslationRouter:
     """Route translation requests to a primary provider with optional fallback."""
 
@@ -90,9 +117,15 @@ class TranslationRouter:
         primary: str | TranslationProvider,
         fallbacks: Iterable[str | TranslationProvider] = (),
         allow_fallback: bool = False,
+        *,
+        cache: TranslationCache | None = None,
     ) -> None:
         if not isinstance(allow_fallback, bool):
             raise TranslationConfigError("allow_fallback must be a boolean")
+        if cache is not None and not isinstance(cache, TranslationCache):
+            raise TranslationConfigError(
+                "cache must be a TranslationCache or None"
+            )
 
         normalized_providers = _normalize_providers(providers)
         providers_by_identity = {
@@ -140,6 +173,7 @@ class TranslationRouter:
         self._primary = primary_provider
         self._fallbacks = tuple(fallback_providers)
         self._allow_fallback = allow_fallback
+        self._cache = cache
         self._closed = False
 
     def translate(
@@ -158,19 +192,33 @@ class TranslationRouter:
             chain = (self._primary,)
 
         last_error: TranslationError | None = None
+        cache = self._cache
+        cache_enabled = cache is not None and cache.enabled
         for index, provider in enumerate(chain):
             attempted_providers.append(provider.provider_id)
-            try:
-                result = provider.translate(request, timeout=timeout)
-            except (TranslationTimeoutError, TranslationUnavailableError) as exc:
-                last_error = exc
-                if not self._allow_fallback:
+            cache_key: str | None = None
+            cached_result: TranslationResult | None = None
+            if cache_enabled:
+                cache_key = _cache_key_for_provider(provider, request)
+                cached_result = cache.get(cache_key)
+
+            if cached_result is not None:
+                result = replace(cached_result, from_cache=True)
+            else:
+                try:
+                    result = provider.translate(request, timeout=timeout)
+                except (TranslationTimeoutError, TranslationUnavailableError) as exc:
+                    last_error = exc
+                    if not self._allow_fallback:
+                        raise
+                    if index + 1 < len(chain):
+                        continue
+                    break
+                except (TranslationConfigError, TranslationResponseError):
                     raise
-                if index + 1 < len(chain):
-                    continue
-                break
-            except (TranslationConfigError, TranslationResponseError):
-                raise
+
+                if cache_enabled and cache_key is not None:
+                    cache.set(cache_key, result)
 
             attempt_ids = tuple(attempted_providers)
             if index == 0:
@@ -210,6 +258,8 @@ class TranslationRouter:
             except Exception as exc:
                 if first_error is None:
                     first_error = exc
+        if self._cache is not None:
+            self._cache.close()
         if first_error is not None:
             raise first_error
 

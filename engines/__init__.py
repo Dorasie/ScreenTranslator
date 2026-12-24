@@ -17,11 +17,13 @@ from engines.base_provider import (
     TranslationUnavailableError,
 )
 from engines.llm import OllamaProvider
+from engines.mt import OpusMtProvider
 
 __all__ = [
     "CloudApiProvider",
     "GlossaryEntry",
     "OllamaProvider",
+    "OpusMtProvider",
     "TranslationConfigError",
     "TranslationError",
     "TranslationProvider",

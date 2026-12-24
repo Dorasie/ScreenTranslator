@@ -66,6 +66,45 @@ kết luận đạt giới hạn 1 GB.
 Không cài toàn bộ dependency hoặc tải model ngay từ đầu. Thực hiện theo
 `ROADMAP.md`.
 
+## Khởi tạo provider dịch
+
+Chưa có lớp cấu hình ứng dụng riêng; backend khởi tạo provider qua hàm
+`translation.create_translation_router`:
+
+```python
+from translation import create_translation_router
+
+router = create_translation_router(
+    model_dir="models/opus-mt-en-vi-ct2-int8",
+    intra_threads=4,
+    inter_threads=1,
+)
+```
+
+Hàm này tạo một `OpusMtProvider` duy nhất, nối vào `TranslationRouter` và
+có thể nhận các provider Ollama/Cloud API đã cấu hình qua
+`additional_providers`, `primary`, `fallbacks` và `allow_fallback`. Router
+sở hữu các provider và đóng chúng khi gọi `router.close()`. Lỗi khởi tạo
+OPUS-MT được báo bằng `TranslationConfigError`.
+
+## Cache bản dịch
+
+Cache SQLite chỉ lưu kết quả dịch thành công và metadata provider/model,
+không lưu văn bản nguồn, glossary, context hay API key. Truyền cache tùy chọn
+vào router hoặc factory:
+
+```python
+from translation import TranslationCache, create_translation_router
+
+cache = TranslationCache("translations.sqlite3", max_entries=1000)
+router = create_translation_router(cache=cache)
+```
+
+Khóa cache phân biệt văn bản nguồn đã chuẩn hóa, cặp ngôn ngữ, provider,
+model, glossary/context nếu provider thực sự sử dụng. Cache có thể tắt bằng
+`enabled=False`; khi cache gặp lỗi cơ sở dữ liệu, bản dịch vẫn tiếp tục mà
+không dùng cache. `router.close()` đóng cả cache.
+
 ## Quy tắc cốt lõi
 
 1.  Ưu tiên hoạt động ổn định khi game đang chạy.

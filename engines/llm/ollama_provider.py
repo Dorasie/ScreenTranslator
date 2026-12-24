@@ -74,6 +74,12 @@ class OllamaProvider:
     """Synchronous Ollama provider using the /api/chat endpoint."""
 
     provider_id = "ollama"
+    uses_glossary = True
+    uses_context = True
+
+    @property
+    def model_name(self) -> str:
+        return self._model
 
     def __init__(
         self,

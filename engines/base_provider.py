@@ -82,6 +82,9 @@ class TranslationProvider(Protocol):
     """Common synchronous contract for all translation providers."""
 
     provider_id: str
+    model_name: str
+    uses_glossary: bool
+    uses_context: bool
 
     def translate(
         self,
